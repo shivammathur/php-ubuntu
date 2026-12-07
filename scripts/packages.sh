@@ -70,10 +70,16 @@ merge_components() {
   printf '%s\n' "${out[*]}"
 }
 
-write_source() {
-  local ppa=$1 branches=$2 ppa_url=$3 key_file=$4 list_format
-  local list_dir=/etc/apt/sources.list.d
-  sudo rm -f "$list_dir"/"${ppa/\//-}".list
+add_ppa_helper() {
+  local ppa=$1
+  local branches=$2
+  local list_format
+  ppa_url="https://ppa.launchpadcontent.net/$ppa/ubuntu"
+  key_file=/usr/share/keyrings/"${ppa/\//-}"-keyring.gpg
+  list_dir=/etc/apt/sources.list.d
+  get_launchpad_key "$ppa" "$key_file"
+  . /etc/os-release
+  sudo rm -rf "$list_dir"/"${ppa/\//-}".list || true
   list_format="$(get_sources_format)"
   local list_basename="${ppa%%/*}"-"$ID"-"${ppa#*/}"-"$VERSION_CODENAME"
   local list_path
@@ -96,27 +102,37 @@ Signed-By: $key_file
 EOF
   else
     list_path="$list_dir"/"$list_basename".list
-    echo "deb [arch=$arch signed-by=$key_file] $ppa_url $VERSION_CODENAME $components" | sudo tee "$list_path" >/dev/null 2>&1
+    echo "deb [arch=$arch signed-by=$key_file] $ppa_url $VERSION_CODENAME $components" | sudo tee -a "$list_path" >/dev/null 2>&1
   fi
 }
 
-add_ppa_helper() {
-  local ppa=$1 key_file="/usr/share/keyrings/${1/\//-}-keyring.gpg"
-  get_launchpad_key "$ppa" "$key_file"
-  write_source "$ppa" "$2" "https://ppa.launchpadcontent.net/$ppa/ubuntu" "$key_file"
+add_sury_repo() {
+  local list_dir=/etc/apt/sources.list.d key=/usr/share/keyrings/debsuryorg-archive-keyring.gpg
+  local format source url by_hash
+  format=$(get_sources_format)
+  curl -fsSL https://packages.sury.org/php/apt.gpg -o "$key" || curl -fsSL "$ppa_sp/keys/sury/php.gpg" -o "$key" || return 1
+  for url in https://packages.sury.org/php/ "$ppa_sp/sury/"; do
+    by_hash=
+    [[ $url != "$ppa_sp/sury/" ]] || by_hash=force
+    if [[ $format = deb822 ]]; then
+      source=$list_dir/php.sources
+      printf 'Types: deb\nURIs: %s\nSuites: %s\nComponents: main\nSigned-By: %s\n' "$url" "$VERSION_CODENAME" "$key" > "$source"
+      [[ -z $by_hash ]] || echo 'By-Hash: force' >> "$source"
+    else
+      source=$list_dir/php.list
+      echo "deb [signed-by=$key${by_hash:+ by-hash=$by_hash}] $url $VERSION_CODENAME main" > "$source"
+    fi
+    apt-get -o Dir::Etc::sourcelist="$source" -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0 -o APT::Update::Error-Mode=any update && return 0
+  done
+  return 1
 }
 
-add_sury_source() (
-  # Exercise the same repository writer as the 2.40.1 candidate.
-  . ./.setup-php/src/scripts/unix.sh
-  . ./.setup-php/src/scripts/tools/ppa.sh
-  runner=github debug=release add_ppa ondrej/php
-)
-
 add_ppa() {  
+  export _APTMGR=apt-get
   apt-get update && apt-get install -y curl sudo file jq gnupg
+  add_ppa_helper apt-fast/stable main
   add_ppa_helper git-core/ppa main
-  add_sury_source || return 1
+  add_sury_repo || return 1
   curl -sL https://www.postgresql.org/media/keys/ACCC4CF8.asc | apt-key add -
   curl -L https://packages.microsoft.com/keys/microsoft.asc | apt-key add -
   echo "deb https://apt.postgresql.org/pub/repos/apt/ $VERSION_CODENAME-pgdg main" | tee /etc/apt/sources.list.d/pgdg.list

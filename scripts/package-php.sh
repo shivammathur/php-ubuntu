@@ -247,6 +247,7 @@ sudo rm -f /tmp/php_"$PHP_VERSION$PHP_PKG_SUFFIX"+*.tar.zst
 write_package_patterns required /tmp/required
 write_package_patterns excluded /tmp/excluded "$GITHUB_WORKSPACE"/scripts/excluded
 copy_changed_files
+sudo mkdir -p /tmp/php/etc/apt/sources.list.d /tmp/php/etc/apt/trusted.gpg.d /tmp/php/var/lib/apt/lists /tmp/php/usr/share/keyrings
 sudo touch /var/lib/dpkg/status-diff
 copy_required_package_files
 sudo LC_ALL=C.UTF-8 python3 "$GITHUB_WORKSPACE"/scripts/create_status.py
@@ -255,12 +256,12 @@ sudo cp /var/lib/dpkg/status-diff /tmp/php/var/lib/dpkg/
 sudo cp "$GITHUB_WORKSPACE"/scripts/merge_status.py /tmp/php/usr/sbin/merge_status
 cat /tmp/php/var/lib/dpkg/status-diff
 if [ "$source" = "packages" ]; then
-  php_source=/etc/apt/sources.list.d/php.list
-  [[ -s "$php_source" ]] || php_source=/etc/apt/sources.list.d/php.sources
-  index=$(apt-get -o Dir::Etc::sourcelist="$php_source" -o Dir::Etc::sourceparts=- indextargets --format '$(FILENAME)' 'Identifier: Packages' | head -n 1)
-  [[ -s "$index" ]] || exit 1
-  sudo cp -a --parents "$php_source" /usr/share/keyrings/debsuryorg-archive-keyring.gpg \
-    "$index" "${index%_main_binary-*}_InRelease" /tmp/php/ || exit 1
+  local_source=/etc/apt/sources.list.d/php.list
+  [[ -f "$local_source" ]] || local_source=/etc/apt/sources.list.d/php.sources
+  local_index=packages.sury.org_php
+  grep -qF 'ppa.setup-php.com/sury/' "$local_source" && local_index=ppa.setup-php.com_sury
+  sudo cp -a --parents "$local_source" /usr/share/keyrings/debsuryorg-archive-keyring.gpg \
+    /var/lib/apt/lists/"$local_index"_dists_* /tmp/php/ || exit 1
 fi
 sudo rm -rf /tmp/php/var/lib/dpkg/alternatives/* /tmp/php/var/lib/dpkg/status-old /tmp/php/var/lib/dpkg/status-orig
 sudo rm -f /tmp/php/var/lib/dpkg/diversions /tmp/php/var/lib/dpkg/diversions-old
