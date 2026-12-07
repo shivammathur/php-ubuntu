@@ -255,9 +255,12 @@ sudo cp /var/lib/dpkg/status-diff /tmp/php/var/lib/dpkg/
 sudo cp "$GITHUB_WORKSPACE"/scripts/merge_status.py /tmp/php/usr/sbin/merge_status
 cat /tmp/php/var/lib/dpkg/status-diff
 if [ "$source" = "packages" ]; then
-  sudo cp -a --parents /etc/apt/sources.list.d/setup-php-ubuntu-sury-* \
-    /etc/apt/setup-php-sury-mirrors.txt /usr/share/keyrings/sury-php-keyring.gpg \
-    /var/lib/apt/lists/*setup-php-sury-mirrors.txt* /tmp/php/ || exit 1
+  php_source=/etc/apt/sources.list.d/php.list
+  [[ -s "$php_source" ]] || php_source=/etc/apt/sources.list.d/php.sources
+  index=$(apt-get -o Dir::Etc::sourcelist="$php_source" -o Dir::Etc::sourceparts=- indextargets --format '$(FILENAME)' 'Identifier: Packages' | head -n 1)
+  [[ -s "$index" ]] || exit 1
+  sudo cp -a --parents "$php_source" /usr/share/keyrings/debsuryorg-archive-keyring.gpg \
+    "$index" "${index%_main_binary-*}_InRelease" /tmp/php/ || exit 1
 fi
 sudo rm -rf /tmp/php/var/lib/dpkg/alternatives/* /tmp/php/var/lib/dpkg/status-old /tmp/php/var/lib/dpkg/status-orig
 sudo rm -f /tmp/php/var/lib/dpkg/diversions /tmp/php/var/lib/dpkg/diversions-old

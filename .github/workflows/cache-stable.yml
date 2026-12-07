@@ -1,25 +1,28 @@
-name: Cache PHP for stable versions
+name: Test Sury package caches
 run-name: Cache for PHP ${{ inputs['php-version'] || '8.6' }}
 on:
   workflow_dispatch:
     inputs:
       php-version:
         description: 'PHP version to build'
-        default: '8.6'
+        default: '7.4 8.4'
         required: true
         type: string
       builds:
         description: 'Build type'
-        default: 'debug release'
+        default: 'release'
         required: false
       ts:
         description: 'Type safety'
-        default: 'nts zts'
+        default: 'nts'
         required: false
       containers:
         description: 'OS containers'
-        default: 'ubuntu:26.04 ubuntu:24.04 ubuntu:22.04 arm64v8/ubuntu:22.04 arm64v8/ubuntu:24.04 arm64v8/ubuntu:26.04'
+        default: 'ubuntu:22.04 arm64v8/ubuntu:22.04'
         required: false
+
+permissions:
+  contents: read
 
 env:
   PHP_VERSION: '8.6'
@@ -60,6 +63,18 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Check out the 2.40.1 candidate repository writer
+        uses: actions/checkout@v4
+        with:
+          repository: shivammathur/setup-php
+          ref: 5ce7e2e576dd15b63ab967b972e95cf477a3a6a0
+          path: .setup-php
+          persist-credentials: false
+
+      - name: Exercise the mirror on ARM64
+        if: startsWith(matrix.container, 'arm64')
+        run: echo 'Acquire::https::Proxy::packages.sury.org "http://127.0.0.1:9/";' > /etc/apt/apt.conf.d/99-sury-fallback-test
+
       - name: Install requirements
         run: bash scripts/install-requirements.sh
         env:
@@ -85,6 +100,21 @@ jobs:
           TS: ${{ matrix.ts }}
         run: bash scripts/install-php.sh
 
+      - name: Verify package origin and repository configuration
+        shell: bash
+        env:
+          PHP_VERSION: ${{ matrix.php }}
+          CONTAINER: ${{ matrix.container }}
+        run: |
+          set -eo pipefail
+          grep -Fx packages /tmp/php-ubuntu-source
+          dpkg-query -W -f='${Version}\n' "php$PHP_VERSION-cli" | grep -F '+debsuryorg'
+          repo=https://packages.sury.org/php/
+          [[ $CONTAINER != arm64* ]] || repo=https://ppa.setup-php.com/sury/
+          grep -F "$repo" /etc/apt/sources.list.d/php.list
+          grep -F 'signed-by=/usr/share/keyrings/debsuryorg-archive-keyring.gpg' /etc/apt/sources.list.d/php.list
+          test -s /usr/share/keyrings/debsuryorg-archive-keyring.gpg
+
       - name: Build package
         env:
           GITHUB_WORKSPACE: ${{ github.workspace }}
@@ -92,6 +122,19 @@ jobs:
           BUILDS: ${{ matrix.builds }}
           TS: ${{ matrix.ts }}
         run: bash scripts/package-php.sh
+
+      - name: Check the archive contents
+        shell: bash
+        env:
+          PHP_VERSION: ${{ matrix.php }}
+        run: |
+          set -eo pipefail
+          archive=(builds/php_"$PHP_VERSION"-nts+*.tar.zst)
+          tar -I zstd -tf "${archive[0]}" > /tmp/archive-files
+          grep -Fx './etc/apt/sources.list.d/php.list' /tmp/archive-files
+          grep -Fx './usr/share/keyrings/debsuryorg-archive-keyring.gpg' /tmp/archive-files
+          if grep -E '^\./etc/apt/(apt.conf.d/99-sury-fallback-test|setup-php-sury-|sources.list.d/(ondrej-ubuntu-php|setup-php-ubuntu-sury))' /tmp/archive-files; then exit 1; fi
+          sha256sum "${archive[0]}"
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
@@ -156,47 +199,3 @@ jobs:
           bash scripts/check-test-packages.sh "${{ matrix.php }}" "${{ matrix.os }}" success success
           source "reports/${{ matrix.php }}-${{ matrix.os }}.env"
           [ "$broken" != true ]
-  release:
-    runs-on: ubuntu-latest
-    concurrency:
-      group: php-ubuntu-release
-      queue: max
-      cancel-in-progress: false
-    needs: [get-matrix, cache, tests]
-    if: "!contains(github.event.head_commit.message, 'skip-release')"
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Create builds directory  
-        run: mkdir builds
-
-      - name: Download artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: builds
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: 3.x
-
-      - name: Install cloudsmith-cli
-        run: pip install --upgrade cloudsmith-cli
-
-      - name: Release
-        run: bash scripts/release.sh
-        env:
-          SETUP_PHP_AWS_S3_ENDPOINT: ${{ secrets.SETUP_PHP_AWS_S3_ENDPOINT }}
-          SETUP_PHP_AWS_ACCESS_KEY_ID: ${{ secrets.SETUP_PHP_AWS_ACCESS_KEY_ID }}
-          SETUP_PHP_AWS_SECRET_ACCESS_KEY: ${{ secrets.SETUP_PHP_AWS_SECRET_ACCESS_KEY }}
-          CF_R2_AWS_S3_ENDPOINT: ${{ secrets.CF_R2_AWS_S3_ENDPOINT }}
-          CF_R2_AWS_ACCESS_KEY_ID: ${{ secrets.CF_R2_AWS_ACCESS_KEY_ID }}
-          CF_R2_AWS_SECRET_ACCESS_KEY: ${{ secrets.CF_R2_AWS_SECRET_ACCESS_KEY }}
-          CF_CACHE_ZONE: ${{ secrets.CF_CACHE_ZONE }}
-          CF_CACHE_KEY: ${{ secrets.CF_CACHE_KEY }}
-          CLOUDSMITH_API_KEY: ${{ secrets.CLOUDSMITH_API_KEY }}
-          GITHUB_MESSAGE: ${{ github.event.head_commit.message }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_WORKSPACE: ${{ github.workspace }}

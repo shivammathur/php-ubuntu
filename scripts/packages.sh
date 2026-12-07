@@ -107,24 +107,10 @@ add_ppa_helper() {
 }
 
 add_sury_source() (
-  local mirrors=/etc/apt/setup-php-sury-mirrors.txt
-  local key=/usr/share/keyrings/sury-php-keyring.gpg
-  local fingerprint=15058500A0235D97F5D10063B188E2B695BD4743
-  local tmp url
-  tmp=$(mktemp -d) || return 1
-  trap 'rm -rf "$tmp"' EXIT
-  local query="/pks/lookup?op=get&options=mr&exact=on&search=0x$fingerprint"
-  for url in https://packages.sury.org/php/apt.gpg "$ppa_sp/keys/sury/php.gpg" "${sks[@]/%/"$query"}"; do
-    if curl -fsSL --connect-timeout 5 --max-time 15 "$url" -o "$tmp/key" &&
-       gpg --batch --with-colons --show-keys "$tmp/key" | awk -F: '$1 == "fpr" {print $10; exit}' | grep -Fxq "$fingerprint"; then
-      gpg --batch --yes --dearmor -o "$tmp/key.gpg" "$tmp/key" || return 1
-      install -m 644 "$tmp/key.gpg" "$key" || return 1
-      break
-    fi
-  done
-  [[ -s "$tmp/key.gpg" ]] || return 1
-  install -m 644 ./scripts/sury-mirrors "$mirrors" || return 1
-  write_source setup-php/sury main "mirror+file:$mirrors" "$key"
+  # Exercise the same repository writer as the 2.40.1 candidate.
+  . ./.setup-php/src/scripts/unix.sh
+  . ./.setup-php/src/scripts/tools/ppa.sh
+  runner=github debug=release add_ppa ondrej/php
 )
 
 add_ppa() {  
