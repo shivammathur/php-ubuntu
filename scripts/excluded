@@ -31,6 +31,7 @@ libheif-dev
 libheif-dev:*
 libmagickcore-*.q16-dev
 libmagickcore-*.q16-dev:*
+libopenjp2-7-dev
 libraqm-dev
 libraqm-dev:*
 librdkafka-dev
@@ -43,6 +44,7 @@ libssh2-1-dev
 libssh2-1-dev:*
 libxml2-dev
 libxml2-dev:*
+libzstd-dev
 liblzma-dev
 liblzma-dev:*
 libmount*
