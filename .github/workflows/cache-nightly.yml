@@ -38,7 +38,7 @@ jobs:
       matrix: ${{ steps.get-matrix.outputs.matrix }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Get Matrix
         id: get-matrix
@@ -60,7 +60,7 @@ jobs:
     if: "!contains(github.event.head_commit.message, 'skip-nightly-cache')"
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install requirements
         run: bash scripts/install-requirements.sh
@@ -96,7 +96,7 @@ jobs:
         run: bash scripts/package-php.sh
 
       - name: Upload Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.os }}-${{ matrix.php }}-${{ matrix.builds }}-${{ matrix.ts }}
           path: builds
@@ -109,10 +109,10 @@ jobs:
     if: "!contains(github.event.head_commit.message, 'skip-tests')"
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Download Artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ${{ matrix.os }}-${{ matrix.php }}-${{ matrix.builds }}-${{ matrix.ts }}
           path: /tmp
@@ -168,18 +168,20 @@ jobs:
     if: "!contains(github.event.head_commit.message, 'skip-release')"
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Create builds directory  
         run: mkdir builds
 
       - name: Download artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
-          path: builds
+          # Keep the builds/*/* layout expected by scripts/release.sh for any matrix size.
+          path: builds/php
+          merge-multiple: true
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: 3.x
 
