@@ -14,14 +14,27 @@ install() {
   get /tmp/"$tar_file" "https://github.com/shivammathur/php-ubuntu/releases/download/builds/$tar_file" "https://artifacts.php-ubuntu.setup-php.com/$tar_file" "https://artifacts.setup-php.com/php-ubuntu/$tar_file" "https://dl.cloudsmith.io/public/shivammathur/php-ubuntu/raw/files/$tar_file"
   sudo cp /var/lib/dpkg/status /var/lib/dpkg/status-orig
   sudo rm -rf /var/lib/apt/lists/*ondrej*
-  sudo tar -I zstd -xf /tmp/"$tar_file" -C /
-  sudo LC_ALL=C.UTF-8 python3 /usr/sbin/merge_status && sudo rm -f /usr/sbin/merge_status
-  sudo mv /var/lib/dpkg/status-orig /var/lib/dpkg/status
+  # Read 128 KiB records and keep the runner's status live during the merge.
+  sudo tar -I zstd -b 256 -xf /tmp/"$tar_file" -C / --exclude=var/lib/dpkg/status
+}
+
+merge_status() {
+  sudo LC_ALL=C.UTF-8 python3 /usr/sbin/merge_status &&
+    sudo mv /var/lib/dpkg/status-orig /var/lib/dpkg/status &&
+    sudo rm -f /usr/sbin/merge_status
 }
 
 fix_service() {
+  local unit="php$version-fpm.service" loaded
+  # systemd reads new units from disk on first start. Cached units may have
+  # stale settings even when older systemd versions report no reload needed.
+  if loaded=$(systemctl list-units --all --no-legend "$unit" 2>/dev/null) &&
+    [ -z "$loaded" ] && sudo systemctl start "$unit" 2>/dev/null; then
+    return 0
+  fi
+  # Reinstalling replaces a running FPM socket with the archive's placeholder.
   sudo systemctl daemon-reload 2>/dev/null || true
-  sudo systemctl start php"$version"-fpm 2>/dev/null || true
+  sudo systemctl restart "$unit" 2>/dev/null || true
 }
 
 fix_packages() {
@@ -29,6 +42,8 @@ fix_packages() {
   # Repairs still use the runner's sources and caches below.
   if ! sudo apt-get check -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts=- \
     -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= 2>/dev/null; then
+    # Let FPM finish starting before a repair can change its packages.
+    wait
     sudo apt --fix-broken install -y || (sudo apt-get update && sudo apt --fix-broken install -y)
   fi
 }
@@ -71,9 +86,14 @@ ts=${3:-nts}
 arch="$(arch)"
 [[ "$arch" = "aarch64" || "$arch" = "arm64" ]] && ARCH_SUFFIX='_arm64' || ARCH_SUFFIX=''
 tar_file=php_"$version-$ts$PHP_PKG_SUFFIX"+ubuntu"$VERSION_ID$ARCH_SUFFIX".tar.zst
-install
-fix_alternatives
-fix_service
+install || exit 1
+# Set up FPM while merging the package database and checking dependencies.
+(
+  fix_alternatives
+  fix_service
+) &
+merge_status || { wait; exit 1; }
 fix_list
 fix_packages
+wait
 fix_redis_linking
