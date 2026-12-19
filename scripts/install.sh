@@ -1,22 +1,28 @@
 #!/usr/bin/env bash
 
 get() {
-  file_path=$1
-  shift
-  links=("$@")
-  for link in "${links[@]}"; do
-    status_code=$(sudo curl -w "%{http_code}" -o "$file_path" -L "$link")
-    [ "$status_code" = "200" ] && break
-  done
+  if [ -n "$1" ]; then
+    curl -fsSL "$1"
+  else
+    cat /tmp/"$tar_file"
+  fi
 }
 
-install() {
-  get /tmp/"$tar_file" "https://github.com/shivammathur/php-ubuntu/releases/download/builds/$tar_file" "https://artifacts.php-ubuntu.setup-php.com/$tar_file" "https://artifacts.setup-php.com/php-ubuntu/$tar_file" "https://dl.cloudsmith.io/public/shivammathur/php-ubuntu/raw/files/$tar_file"
-  sudo cp /var/lib/dpkg/status /var/lib/dpkg/status-orig
+install() (
+  set -o pipefail
+  # Cache workflows remove the URL list to use the local archive in /tmp.
+  links=("")
+  links=("https://github.com/shivammathur/php-ubuntu/releases/download/builds/$tar_file" "https://artifacts.php-ubuntu.setup-php.com/$tar_file" "https://artifacts.setup-php.com/php-ubuntu/$tar_file" "https://dl.cloudsmith.io/public/shivammathur/php-ubuntu/raw/files/$tar_file")
+  sudo cp /var/lib/dpkg/status /var/lib/dpkg/status-orig || exit 1
   sudo rm -rf /var/lib/apt/lists/*ondrej*
   # Read 128 KiB records and keep the runner's status live during the merge.
-  sudo tar -I zstd -b 256 -xf /tmp/"$tar_file" -C / --exclude=var/lib/dpkg/status
-}
+  for link in "${links[@]}"; do
+    if get "$link" | sudo tar -I zstd -b 256 -xf - -C / --exclude=var/lib/dpkg/status; then
+      exit 0
+    fi
+  done
+  exit 1
+)
 
 merge_status() {
   sudo LC_ALL=C.UTF-8 python3 /usr/sbin/merge_status &&
