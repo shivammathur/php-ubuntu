@@ -28,6 +28,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Install runner dependencies
+        if: runner.environment == 'self-hosted'
+        run: bash scripts/prepare-test-runner.sh ${{ matrix.php }}
+
       - name: Patch installer
         run: sed -i -e '/^[[:space:]]*fix_packages[[:space:]]*$/d' scripts/install.sh
 
@@ -48,12 +52,15 @@ jobs:
           php-cgi -v
           phpize -v
           php -m
+          if [ ! -d /run/systemd/system ]; then
+            sudo service php${{ matrix.php }}-fpm start
+          fi
           sudo service php${{ matrix.php }}-fpm status || exit 1
-          php -v | grep -q '${{ matrix.php }}'
-          php-config --version | grep -q '${{ matrix.php }}'
-          phpize -v | grep -q "$(php-config --phpapi)"
-          php-fpm -v | grep -q '${{ matrix.php }}'
-          php-cgi -v | grep -q '${{ matrix.php }}'
+          php -v | grep -F '${{ matrix.php }}' >/dev/null
+          php-config --version | grep -F '${{ matrix.php }}' >/dev/null
+          phpize -v | grep -F "$(php-config --phpapi)" >/dev/null
+          php-fpm -v | grep -F '${{ matrix.php }}' >/dev/null
+          php-cgi -v | grep -F '${{ matrix.php }}' >/dev/null
           PHP_VERSION=${{ matrix.php }} bash scripts/test-optional-extensions.sh
 
       - name: Check broken packages

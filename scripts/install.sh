@@ -26,13 +26,18 @@ install() {
   # Cache workflows remove the URL list to use the local archive in /tmp.
   local links=("file:///tmp/$tar_file")
   links=("https://github.com/shivammathur/php-ubuntu/releases/download/builds/$tar_file" "https://artifacts.php-ubuntu.setup-php.com/$tar_file" "https://artifacts.setup-php.com/php-ubuntu/$tar_file" "https://dl.cloudsmith.io/public/shivammathur/php-ubuntu/raw/files/$tar_file")
+  # Install the system Python bindings before taking the dpkg snapshot.
+  if [[ ${RUNNER_ENVIRONMENT:-} != github-hosted ]] && ! /usr/bin/python3 -I -c 'import apt_pkg' 2>/dev/null; then
+    sudo apt-get -o Acquire::Retries=2 update -qq &&
+      sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends --no-remove python3-apt || exit 1
+  fi
   sudo cp /var/lib/dpkg/status /var/lib/dpkg/status-orig || exit 1
   sudo rm -rf /var/lib/apt/lists/*ondrej*
   get -C / "${links[@]}"
 }
 
 merge_status() {
-  sudo LC_ALL=C.UTF-8 python3 /usr/sbin/merge_status &&
+  sudo LC_ALL=C.UTF-8 /usr/bin/python3 -I /usr/sbin/merge_status &&
     sudo mv /var/lib/dpkg/status-orig /var/lib/dpkg/status &&
     sudo rm -f /usr/sbin/merge_status
 }
@@ -57,7 +62,10 @@ fix_packages() {
     -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= 2>/dev/null; then
     # Let FPM finish starting before a repair can change its packages.
     wait
-    sudo apt --fix-broken install -y || (sudo apt-get update && sudo apt --fix-broken install -y)
+    # A stale package index can make APT remove cached libraries to resolve
+    # missing dependencies. Refresh the index before accepting a repair.
+    sudo apt-get --fix-broken install -y --no-remove ||
+      (sudo apt-get update && sudo apt-get --fix-broken install -y --no-remove) || exit 1
   fi
 }
 
