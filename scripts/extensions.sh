@@ -39,7 +39,10 @@ add_swoole() {
     yes '' 2>/dev/null | sudo pecl install -f -D 'enable-openssl="yes" enable-sockets="yes" enable-swoole-curl="yes"' swoole-4.8.13 && configure_extension swoole
   elif [[ "$PHP_VERSION" = "8.0" ]]; then
     yes '' 2>/dev/null | sudo pecl install -f -D 'enable-openssl="yes" enable-sockets="yes" enable-swoole-curl="yes"' swoole-5.1.6 && configure_extension swoole
-  elif [[ "$PHP_VERSION" =~ 8.[1-5] ]]; then
+  elif [[ "$PHP_VERSION" == 8.1 ]]; then
+    yes '' 2>/dev/null | sudo pecl install -f -D 'enable-openssl="yes" enable-sockets="yes" enable-swoole-curl="yes"' swoole-6.1.10 || return 1
+    configure_extension swoole
+  elif [[ "$PHP_VERSION" =~ 8.[2-5] ]]; then
     yes '' 2>/dev/null | sudo pecl install -f -D 'enable-openssl="yes" enable-sockets="yes" enable-swoole-curl="yes"' swoole && configure_extension swoole
   elif [[ "$PHP_VERSION" =~ 8.6 ]]; then
     git clone https://github.com/swoole/swoole-src
@@ -72,7 +75,7 @@ add_oauth() {
       build_oauth
     )
   elif [ "$source" = "packages" ]; then
-    DEBIAN_FRONTEND=noninteractive apt-fast install -y --no-install-recommends "php$PHP_VERSION-oauth"
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "php$PHP_VERSION-oauth"
     disable_extension oauth
   elif [ "$source" = "php-builder" ]; then  
     sudo pecl download oauth

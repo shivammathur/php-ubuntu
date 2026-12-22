@@ -3,8 +3,9 @@
 # shellcheck source=/dev/null
 . /etc/os-release
 
-if [ "${NIGHTLY:?}" = 'true' ] || [ "${TS:?}" = 'zts' ] || [ "$VERSION_ID" = "24.04" ] || [ "$VERSION_ID" = "26.04" ] || [[ "$PHP_VERSION" =~ ^8\.[2-6]$ ]]; then
-  echo php-builder;
+if [[ ${NIGHTLY:?} == false && ${TS:?} == nts && ${BUILDS:-release} == release &&
+      $VERSION_ID == 22.04 && $PHP_VERSION =~ ^(5\.6|7\.[0-4]|8\.[01])$ ]]; then
+  echo packages
 else
-  echo 'packages';
+  echo php-builder
 fi

@@ -2,8 +2,8 @@
 
 cp /var/lib/dpkg/status /var/lib/dpkg/status-orig
 DEBIAN_FRONTEND=noninteractive apt-get install -y libblkid-dev libcurl4-openssl-dev libmount-dev libselinux1-dev
-curl -o /tmp/install.sh -sL "https://github.com/shivammathur/php-builder/releases/download/$PHP_VERSION/install.sh"
-bash /tmp/install.sh github "$PHP_VERSION" "${BUILDS:?}" "${TS:?}"
+curl -fsSL --retry 3 -o /tmp/install.sh "https://github.com/shivammathur/php-builder/releases/download/$PHP_VERSION/install.sh" || exit 1
+bash /tmp/install.sh github "$PHP_VERSION" "${BUILDS:?}" "${TS:?}" || exit 1
 
 # shellcheck source=/dev/null
 . /etc/os-release
@@ -39,3 +39,7 @@ dev_only_packages=(
   unixodbc-dev
 )
 purge_packages "${dev_only_packages[@]}"
+
+if [[ $VERSION_ID == 22.04 && $BUILDS == debug && $TS == nts && $PHP_VERSION =~ ^(5\.6|7\.[0-4]|8\.[01])$ ]]; then
+  bash ./scripts/register-debug-cache.sh "$PHP_VERSION" || exit 1
+fi

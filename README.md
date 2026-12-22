@@ -16,4 +16,4 @@ The code in this project is licensed under the [MIT license](LICENSE).
 
 - [actions/virtual-environments](https://github.com/actions/virtual-environments "actions/virtual-environments")
 - [facebook/zstd](https://github.com/facebook/zstd "facebook/zstd")
-- [ppa:ondrej/php](https://launchpad.net/~ondrej/+archive/ubuntu/php "ppa:ondrej/php")
+- [Sury PHP packages](https://packages.sury.org/php/)

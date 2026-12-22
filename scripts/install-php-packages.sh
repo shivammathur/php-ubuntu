@@ -1,14 +1,13 @@
 . /etc/os-release
 . ./scripts/extensions.sh
-[ "${BUILDS:?}" = "debug" ] && PHP_PKG_SUFFIX=-dbgsym
 cp /var/lib/dpkg/status /var/lib/dpkg/status-orig
 DEBIAN_FRONTEND=noninteractive apt-get install -f
 
 echo "Installing PHP $PHP_VERSION"
 
-DEBIAN_FRONTEND=noninteractive apt-fast install -y --no-install-recommends libpcre2-dev libpcre3-dev
+DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libpcre2-dev libpcre3-dev
 
-DEBIAN_FRONTEND=noninteractive apt-fast install -y --no-install-recommends \
+DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
   php$PHP_VERSION \
   php$PHP_VERSION-amqp \
   php$PHP_VERSION-apcu \
@@ -20,7 +19,7 @@ DEBIAN_FRONTEND=noninteractive apt-fast install -y --no-install-recommends \
   php$PHP_VERSION-curl \
   php$PHP_VERSION-dba \
   php$PHP_VERSION-dev \
-  php$PHP_VERSION-embed \
+  libphp$PHP_VERSION-embed \
   php$PHP_VERSION-enchant \
   php$PHP_VERSION-fpm \
   php$PHP_VERSION-gd \
@@ -53,89 +52,52 @@ DEBIAN_FRONTEND=noninteractive apt-fast install -y --no-install-recommends \
   php$PHP_VERSION-xsl \
   php$PHP_VERSION-yaml \
   php$PHP_VERSION-zip \
-  php$PHP_VERSION-zmq
+  php$PHP_VERSION-zmq || exit 1
 
-[ "${BUILDS:?}" = "debug" ] && DEBIAN_FRONTEND=noninteractive apt-fast install -y --no-install-recommends \
-  php$PHP_VERSION$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-amqp$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-apcu$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-bcmath$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-bz2$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-cgi$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-cli$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-common$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-curl$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-dba$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-enchant$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-fpm$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-gd$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-gmp$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-igbinary$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-imagick$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-imap$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-interbase$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-intl$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-ldap$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-mbstring$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-memcache$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-memcached$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-msgpack$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-mysql$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-odbc$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-opcache$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-pgsql$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-phpdbg$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-pspell$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-readline$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-redis$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-snmp$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-soap$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-sqlite3$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-sybase$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-tidy$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-xml$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-yaml$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-zip$PHP_PKG_SUFFIX \
-  php$PHP_VERSION-zmq$PHP_PKG_SUFFIX
+# Jammy also ships PHP 8.1. Do not cache Ubuntu's version if Sury was unavailable.
+if [[ $(dpkg-query -W -f='${Version}' "php$PHP_VERSION-cli") != *debsuryorg* ]]; then
+  echo "Expected PHP $PHP_VERSION from Sury" >&2
+  exit 1
+fi
 
 if [[ $PHP_VERSION == "5.6" || $PHP_VERSION == "7.0" || $PHP_VERSION == "7.1" ]]; then
-  DEBIAN_FRONTEND=noninteractive apt-fast install -y --no-install-recommends php$PHP_VERSION-mcrypt php$PHP_VERSION-recode
-  [ "${BUILDS:?}" = "debug" ] && DEBIAN_FRONTEND=noninteractive apt-fast install -y --no-install-recommends php$PHP_VERSION-mcrypt$PHP_PKG_SUFFIX php$PHP_VERSION-recode$PHP_PKG_SUFFIX
+  DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends php$PHP_VERSION-mcrypt php$PHP_VERSION-recode
 fi
 
 if [[ $PHP_VERSION == "7.2" || $PHP_VERSION == "7.3" ]]; then
-  DEBIAN_FRONTEND=noninteractive apt-fast install -y --no-install-recommends php$PHP_VERSION-recode
-  [ "${BUILDS:?}" = "debug" ] && apt-fast install -y --no-install-recommends php$PHP_VERSION-recode$PHP_PKG_SUFFIX
+  DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends php$PHP_VERSION-recode
 fi
 
 if [[ $PHP_VERSION != "8.0" && $PHP_VERSION != "8.1" && $PHP_VERSION != "8.2" ]]; then
-  DEBIAN_FRONTEND=noninteractive apt-fast install -y --no-install-recommends php$PHP_VERSION-xmlrpc php$PHP_VERSION-json
-  [ "${BUILDS:?}" = "debug" ] && DEBIAN_FRONTEND=noninteractive apt-fast install -y --no-install-recommends php$PHP_VERSION-xmlrpc$PHP_PKG_SUFFIX php$PHP_VERSION-json$PHP_PKG_SUFFIX
-fi
-
-if [[ $PHP_VERSION != "5.6" ]]; then
-  DEBIAN_FRONTEND=noninteractive apt-fast install -y --no-install-recommends php$PHP_VERSION-ds
+  DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends php$PHP_VERSION-xmlrpc php$PHP_VERSION-json
 fi
 
 if [[ $PHP_VERSION = "7.0" || $PHP_VERSION = "7.1" ]]; then
-  DEBIAN_FRONTEND=noninteractive apt-fast install -y --no-install-recommends php$PHP_VERSION-sodium
-  [ "${BUILDS:?}" = "debug" ] && apt-fast install -y --no-install-recommends php$PHP_VERSION-sodium$PHP_PKG_SUFFIX
+  DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends php$PHP_VERSION-sodium
 fi
 
-DEBIAN_FRONTEND=noninteractive apt-fast install -y --no-install-recommends libpcre3-dev libsodium-dev libpq-dev unixodbc-dev
-DEBIAN_FRONTEND=noninteractive apt-fast install -y --no-install-recommends php-pear
-
-for extension in ast pcov; do
-  DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "php$PHP_VERSION-$extension" 2>/dev/null || true
-  [ "${BUILDS:?}" = "debug" ] && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "php$PHP_VERSION-$extension$PHP_PKG_SUFFIX" 2>/dev/null || true
-done
-
+DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libpcre3-dev libsodium-dev libpq-dev unixodbc-dev
+DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends php-pear
 
 tools=(pear pecl php phar phar.phar php-cgi php-config phpize phpdbg)
 for tool in "${tools[@]}"; do
   if [ -e "/usr/bin/$tool$PHP_VERSION" ]; then
     sudo update-alternatives --set "$tool" /usr/bin/"$tool$PHP_VERSION"
   fi
+done
+
+# These releases have no corresponding Sury packages on Jammy.
+for extension in ast ds pcov; do
+  case "$PHP_VERSION-$extension" in
+    5.6-*|7.0-pcov) continue ;;
+    7.[01]-ast) release=ast-1.0.16 ;;
+    7.3-ds) release=ds-1.3.0 ;;
+    *)
+      DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "php$PHP_VERSION-$extension" || exit 1
+      continue
+      ;;
+  esac
+  sudo pecl install -f "$release" && enable_pecl_extension "$extension" || exit 1
 done
 
 for extension in sqlsrv pdo_sqlsrv; do
@@ -151,7 +113,7 @@ for extension in sqlsrv pdo_sqlsrv; do
 done
 
 if [[ $PHP_VERSION =~ 8.[0-2] ]]; then
-  sudo pecl install -f memcache && enable_pecl_extension "$extension"
+  sudo pecl install -f memcache && enable_pecl_extension memcache
 fi
 
 if [ "$PHP_VERSION" = "5.6" ]; then
@@ -164,11 +126,10 @@ if [[ $PHP_VERSION =~ 7.4|8.0 ]]; then
 elif [[ $PHP_VERSION = 8.2 ]]; then
   sudo pecl install -f mongodb && enable_pecl_extension mongodb
 else
-  DEBIAN_FRONTEND=noninteractive apt-fast install -y --no-install-recommends php$PHP_VERSION-mongodb
-  [ "${BUILDS:?}" = "debug" ] && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "php$PHP_VERSION-mongodb$PHP_PKG_SUFFIX" 2>/dev/null || true
+  DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends php$PHP_VERSION-mongodb
 fi
 
-add_swoole
+add_swoole || exit 1
 add_oauth packages
 
 DEBIAN_FRONTEND=noninteractive apt-get autoremove -y
