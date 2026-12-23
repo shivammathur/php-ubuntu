@@ -91,12 +91,11 @@ arch="$(arch)"
 [[ "$arch" = "aarch64" || "$arch" = "arm64" ]] && ARCH_SUFFIX='_arm64' || ARCH_SUFFIX=''
 tar_file=php_"$version-$ts$PHP_PKG_SUFFIX"+ubuntu"$VERSION_ID$ARCH_SUFFIX".tar.zst
 install || exit 1
-# Set up FPM while merging the runner's package database.
-(
-  fix_alternatives
-  fix_service
-) &
+# A minimal image may need the bundled libraries before starting FPM.
+fix_alternatives &
+alternatives_pid=$!
 merge_status || { wait; exit 1; }
 fix_list
-wait
 fix_redis_linking
+wait "$alternatives_pid"
+fix_service
