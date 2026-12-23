@@ -25,7 +25,7 @@ get() (
 install() {
   # Cache workflows remove the URL list to use the local archive in /tmp.
   local links=("file:///tmp/$tar_file")
-  links=("https://github.com/shivammathur/php-ubuntu/releases/download/builds/$tar_file" "https://artifacts.php-ubuntu.setup-php.com/$tar_file" "https://artifacts.setup-php.com/php-ubuntu/$tar_file" "https://dl.cloudsmith.io/public/shivammathur/php-ubuntu/raw/files/$tar_file")
+  links=("https://github.com/shivammathur/php-ubuntu/releases/download/$release_tag/$tar_file" "https://artifacts.php-ubuntu.setup-php.com/$tar_file" "https://artifacts.setup-php.com/php-ubuntu/$tar_file" "https://dl.cloudsmith.io/public/shivammathur/php-ubuntu/raw/files/$tar_file")
   sudo cp /var/lib/dpkg/status /var/lib/dpkg/status-orig || exit 1
   sudo rm -rf /var/lib/apt/lists/*ondrej*
   get -C / "${links[@]}"
@@ -39,6 +39,11 @@ merge_status() {
 
 fix_service() {
   local unit="php$version-fpm.service" loaded
+  # Namespace and other container runners may only have the SysV init script.
+  if [ ! -d /run/systemd/system ]; then
+    sudo service "php$version-fpm" restart
+    return
+  fi
   # systemd reads new units from disk on first start. Cached units may have
   # stale settings even when older systemd versions report no reload needed.
   if loaded=$(systemctl list-units --all --no-legend "$unit" 2>/dev/null) &&
@@ -50,17 +55,6 @@ fix_service() {
   sudo systemctl restart "$unit" 2>/dev/null || true
 }
 
-fix_packages() {
-  # Check installed dependencies without rebuilding the repository package caches.
-  # Repairs still use the runner's sources and caches below.
-  if ! sudo apt-get check -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts=- \
-    -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= 2>/dev/null; then
-    # Let FPM finish starting before a repair can change its packages.
-    wait
-    sudo apt --fix-broken install -y || (sudo apt-get update && sudo apt --fix-broken install -y)
-  fi
-}
-
 fix_list() {
   local ppa_list
   for ppa_list in /etc/apt/sources.list.d/{ondrej-ubuntu-php,setup-php-ubuntu-sury}-"$VERSION_CODENAME"; do
@@ -68,10 +62,6 @@ fix_list() {
       [ -e "/etc/apt/sources.list.d/ubuntu.sources" ] && sudo rm "$ppa_list.list" || sudo rm "$ppa_list.sources"
     fi
   done
-  if [[ $builds == debug && ! -s /etc/apt/setup-php-sury-mirrors.txt ]]; then
-    list="$(grep -lr "ondrej/php" /etc/apt/sources.list.d 2>/dev/null | head -n 1)"
-    [ -n "$list" ] && sudo apt-get update -o Dir::Etc::sourcelist="$list" -o Dir::Etc::sourceparts="-" -o APT::Get::List-Cleanup="0"
-  fi
 }
 
 fix_alternatives() {
@@ -92,23 +82,34 @@ fix_redis_linking() {
   [ "$(find /etc/php/"$version" -name "25-redis.ini" | wc -l)" -gt 0 ] && sudo find /etc/php/"$version" -name "20-redis.ini" -delete || true
 }
 
-export DEBIAN_FRONTEND=noninteractive
 . /etc/os-release
 version=$1
 builds=${2:-release}
 ts=${3:-nts}
 [ "${builds:?}" = "debug" ] && PHP_PKG_SUFFIX=-dbgsym
 arch="$(arch)"
-[[ "$arch" = "aarch64" || "$arch" = "arm64" ]] && ARCH_SUFFIX='_arm64' || ARCH_SUFFIX=''
+ARCH_SUFFIX=''
+release_tag=builds
+if [[ $arch == aarch64 || $arch == arm64 ]]; then
+  ARCH_SUFFIX=_arm64
+  # Choose once, before the download. Keep version-locked libraries together
+  # on images that already have the extension dependencies.
+  libdir=/usr/lib/aarch64-linux-gnu
+  if [[ $VERSION_ID == 22.04 ]]; then
+    [[ -e $libdir/libodbc.so.2 && -e $libdir/libnetsnmp.so.40 && -e /usr/bin/shtool ]] || ARCH_SUFFIX=_arm64-minimal
+  elif [[ ! -e $libdir/libharfbuzz.so.0 || ! -e $libdir/libavahi-client.so.3 || ! -e $libdir/libpangocairo-1.0.so.0 ]]; then
+    ARCH_SUFFIX=_arm64-minimal
+  fi
+  [[ $ARCH_SUFFIX == _arm64-minimal ]] && release_tag="builds-minimal"
+fi
 tar_file=php_"$version-$ts$PHP_PKG_SUFFIX"+ubuntu"$VERSION_ID$ARCH_SUFFIX".tar.zst
 install || exit 1
-# Set up FPM while merging the package database and checking dependencies.
+# Set up FPM while merging the runner's package database.
 (
   fix_alternatives
   fix_service
 ) &
 merge_status || { wait; exit 1; }
 fix_list
-fix_packages
 wait
 fix_redis_linking

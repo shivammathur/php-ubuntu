@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 
 cp /var/lib/dpkg/status /var/lib/dpkg/status-orig
-DEBIAN_FRONTEND=noninteractive apt-get install -y libblkid-dev libcurl4-openssl-dev libmount-dev libselinux1-dev
+# php-builder assumes the GitHub Jammy AMD64 image already provides ODBC.
+# Install after the snapshot so unixodbc-common accompanies libodbcinst2.
+DEBIAN_FRONTEND=noninteractive apt-get install -y libblkid-dev libcurl4-openssl-dev libmount-dev libodbc2 libodbcinst2 libselinux1-dev || exit 1
 curl -fsSL --retry 3 -o /tmp/install.sh "https://github.com/shivammathur/php-builder/releases/download/$PHP_VERSION/install.sh" || exit 1
 bash /tmp/install.sh github "$PHP_VERSION" "${BUILDS:?}" "${TS:?}" || exit 1
 

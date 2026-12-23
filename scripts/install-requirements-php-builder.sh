@@ -11,12 +11,8 @@ add_packages libenchant-2-2
 [ "$VERSION_ID" = '22.04' ] && add_packages libmagickwand-6.q16-6
 purge_packages libfile-fcntllock-perl libalgorithm-merge-perl libalgorithm-diff-xs-perl unattended-upgrades libalgorithm-diff-perl manpages-dev
 purge_packages libgd-dev libfreetype-dev libfreetype6 libfribidi-dev libharfbuzz-dev liblzma-dev libtiff-dev libgd3 libavif13 libavif16 libimagequant0 libraqm0 libyuv0 libaom3 libdav1d5 libgav1-0 libabsl20210324 libdav1d7 libgav1-1 librav1e0 libsvtav1enc1d1 libabsl20220623t64 || true
-arch="$(arch)"
 if [ -n "$samba_python_lib" ]; then
   add_packages libcairo2 "$samba_python_lib"
 else
   add_packages libcairo2
-fi
-if [[ "$VERSION_ID" != '24.04' && "$VERSION_ID" != '26.04' && "$arch" != "aarch64" && "$arch" != "arm64" ]]; then
-  add_packages unixodbc
 fi

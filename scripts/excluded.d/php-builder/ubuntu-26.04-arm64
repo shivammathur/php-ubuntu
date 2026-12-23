@@ -44,7 +44,6 @@ libhogweed6t64
 libicu78
 libidn2-0
 libimagequant0
-libjansson4
 libjbig0
 libjpeg-turbo8
 libk5crypto3
@@ -97,7 +96,6 @@ libstdc++6
 libsybdb5
 libsystemd0
 libtasn1-6
-libtdb1
 libthai0
 libtidy58
 libtiff6

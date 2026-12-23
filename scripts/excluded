@@ -18,15 +18,13 @@ libfreetype-dev
 libfreetype-dev:*
 libfreetype6-dev
 libfreetype6-dev:*
-libgdk-pixbuf-2.0-dev
-libgdk-pixbuf-2.0-dev:*
+libgdk-pixbuf*
 libgio-2.0-dev*
 libgirepository-*
 libgirepository1.0-dev
 libgirepository1.0-dev:*
 libglib2.0-*
-libharfbuzz-dev
-libharfbuzz-dev:*
+libharfbuzz-*
 libheif-dev
 libheif-dev:*
 libmagickcore-*.q16-dev
@@ -36,8 +34,7 @@ libraqm-dev
 libraqm-dev:*
 librdkafka-dev
 librdkafka-dev:*
-librsvg2-dev
-librsvg2-dev:*
+librsvg2-*
 libsm-dev
 libsm-dev:*
 libssh2-1-dev

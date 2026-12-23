@@ -28,9 +28,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Patch installer
-        run: sed -i -e '/^[[:space:]]*fix_packages[[:space:]]*$/d' scripts/install.sh
-
       - name: Setup PHP
         id: setup
         continue-on-error: true

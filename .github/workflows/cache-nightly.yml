@@ -118,7 +118,7 @@ jobs:
           path: /tmp
 
       - name: Patch script
-        run: sed -i -e '/releases/d' -e '/^\s*fix_packages\s*$/d' -e '1s/$/\n\nset -x/' scripts/install.sh
+        run: sed -i -e '/releases/d' -e '1s/$/\n\nset -x/' scripts/install.sh
 
       - name: Setup PHP
         run: bash scripts/install.sh ${{ matrix.php }} ${{ matrix.builds }} ${{ matrix.ts }}
@@ -160,10 +160,6 @@ jobs:
           [ "$broken" != true ]
   release:
     runs-on: ubuntu-latest
-    concurrency:
-      group: php-ubuntu-release
-      queue: max
-      cancel-in-progress: false
     needs: [get-matrix, cache, tests]
     if: "!contains(github.event.head_commit.message, 'skip-release')"
     steps:
