@@ -39,6 +39,11 @@ merge_status() {
 
 fix_service() {
   local unit="php$version-fpm.service" loaded
+  # Namespace and other container runners may only have the SysV init script.
+  if [ ! -d /run/systemd/system ]; then
+    sudo service "php$version-fpm" restart
+    return
+  fi
   # systemd reads new units from disk on first start. Cached units may have
   # stale settings even when older systemd versions report no reload needed.
   if loaded=$(systemctl list-units --all --no-legend "$unit" 2>/dev/null) &&

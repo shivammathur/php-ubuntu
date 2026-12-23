@@ -5,13 +5,16 @@ libevent-2.1-7
 libgav1-0
 libgearman8
 libimagequant0
+libjansson4
 libldb2
 libmcrypt4
+libodbcinst2
 libpcre2-8-0
 librdkafka1
 librrd8
 libsmbclient
 libtalloc2
+libtdb1
 libtevent0
 libwbclient0
 libxmlrpc-epi0

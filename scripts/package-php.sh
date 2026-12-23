@@ -227,6 +227,8 @@ write_package_patterns() {
 
 optimize_package() {
   remove_excluded_package_files
+  # The generated loader cache belongs to the runner's GDK Pixbuf installation.
+  sudo rm -f /tmp/php/usr/lib/*/gdk-pixbuf-2.0/*/loaders.cache
   remove_optional_extension_debug_symbols
   remove_dev_artifacts
 }
