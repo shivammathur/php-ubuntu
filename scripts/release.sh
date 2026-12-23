@@ -1,7 +1,7 @@
 add_assets() {
   ls -laR ./builds
   for asset in ./builds/*/*; do
-    if [[ ! "$(basename "$asset")" =~ ^php_[0-9]+\.[0-9]+(\.[0-9]+([[:alpha:]]+[0-9]+)?)?-(nts|zts)(-dbgsym)?\+ubuntu[0-9]{2}\.[0-9]{2}(_arm64)?\.tar\.zst$ ]]; then
+    if [[ ! "$(basename "$asset")" =~ ^php_[0-9]+\.[0-9]+(\.[0-9]+([[:alpha:]]+[0-9]+)?)?-(nts|zts)(-dbgsym)?\+ubuntu[0-9]{2}\.[0-9]{2}(_arm64(-minimal)?)?\.tar\.zst$ ]]; then
       echo "Invalid PHP cache filename: $asset" >&2
       return 1
     fi

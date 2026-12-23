@@ -88,14 +88,26 @@ builds=${2:-release}
 ts=${3:-nts}
 [ "${builds:?}" = "debug" ] && PHP_PKG_SUFFIX=-dbgsym
 arch="$(arch)"
-[[ "$arch" = "aarch64" || "$arch" = "arm64" ]] && ARCH_SUFFIX='_arm64' || ARCH_SUFFIX=''
+ARCH_SUFFIX=''
+if [[ $arch == aarch64 || $arch == arm64 ]]; then
+  ARCH_SUFFIX=_arm64
+  # Minimal ARM64 images lack the Jammy extension libraries or the newer
+  # desktop libraries. Select the complete archive before downloading it.
+  libdir=/usr/lib/aarch64-linux-gnu
+  if [[ $VERSION_ID == 22.04 ]]; then
+    [[ -e $libdir/libodbc.so.2 && -e $libdir/libnetsnmp.so.40 && -e /usr/bin/shtool ]] || ARCH_SUFFIX=_arm64-minimal
+  elif [[ ! -e $libdir/libavahi-client.so.3 || ! -e $libdir/libpangocairo-1.0.so.0 ]]; then
+    ARCH_SUFFIX=_arm64-minimal
+  fi
+fi
 tar_file=php_"$version-$ts$PHP_PKG_SUFFIX"+ubuntu"$VERSION_ID$ARCH_SUFFIX".tar.zst
 install || exit 1
-# A minimal image may need the bundled libraries before starting FPM.
-fix_alternatives &
-alternatives_pid=$!
+# Set up FPM while merging the runner's package database.
+(
+  fix_alternatives
+  fix_service
+) &
 merge_status || { wait; exit 1; }
 fix_list
+wait
 fix_redis_linking
-wait "$alternatives_pid"
-fix_service
