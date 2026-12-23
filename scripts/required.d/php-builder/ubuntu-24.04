@@ -14,6 +14,7 @@ libheif-plugin-libde265
 libheif1
 libimagequant0
 libimath-3-1-29t64
+libjansson4
 libldb2
 libmcrypt4
 libodbcinst2
@@ -25,6 +26,7 @@ librrd8t64
 libsmbclient0
 libsvtav1enc1d1
 libtalloc2
+libtdb1
 libtevent0t64
 libwbclient0
 libwmflite-0.2-7

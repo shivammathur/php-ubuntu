@@ -212,12 +212,14 @@ write_package_patterns() {
   base_file="${3:-}"
   arch="$(dpkg --print-architecture)"
   rules_source="$(rules_source_for_php_source "$source")"
-  list_dir="$GITHUB_WORKSPACE"/scripts/"$type".d/"$rules_source"
+  list_dir="$GITHUB_WORKSPACE"/scripts/"$type".d
   tmp_list="$(mktemp)"
 
   [ -n "$base_file" ] && [ -f "$base_file" ] && cat "$base_file" >> "$tmp_list"
 
-  for list_file in "$list_dir"/ubuntu-"$VERSION_ID" "$list_dir"/ubuntu-"$VERSION_ID"-"$arch"; do
+  for list_file in "$list_dir/ubuntu-$VERSION_ID-$arch" \
+                   "$list_dir/$rules_source/ubuntu-$VERSION_ID" \
+                   "$list_dir/$rules_source/ubuntu-$VERSION_ID-$arch"; do
     [ -f "$list_file" ] && cat "$list_file" >> "$tmp_list"
   done
 
@@ -227,6 +229,8 @@ write_package_patterns() {
 
 optimize_package() {
   remove_excluded_package_files
+  # The generated loader cache belongs to the runner's GDK Pixbuf installation.
+  sudo rm -f /tmp/php/usr/lib/*/gdk-pixbuf-2.0/*/loaders.cache
   remove_optional_extension_debug_symbols
   remove_dev_artifacts
 }
@@ -241,16 +245,23 @@ cache_fpm_socket_placeholder() {
 cache_fpm_socket_placeholder
 source=packages
 [ -s /tmp/php-ubuntu-source ] && source="$(cat /tmp/php-ubuntu-source)"
+# Build both ARM64 variants from the same PHP installation.
+write_package_patterns minimal /tmp/minimal
+if [ -s /tmp/minimal ]; then
+  mapfile -t minimal_packages < /tmp/minimal
+  DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends --no-upgrade --no-remove "${minimal_packages[@]}" || exit 1
+fi
 sudo apt-get clean || true
 sudo rm -rf /var/cache/apt/archives/*.deb /var/cache/apt/archives/*.ddeb
 sudo rm -f /tmp/php_"$PHP_VERSION$PHP_PKG_SUFFIX"+*.tar.zst
 write_package_patterns required /tmp/required
 write_package_patterns excluded /tmp/excluded "$GITHUB_WORKSPACE"/scripts/excluded
+cat /tmp/minimal >> /tmp/excluded
 copy_changed_files
 sudo touch /var/lib/dpkg/status-diff
 copy_required_package_files
-sudo LC_ALL=C.UTF-8 python3 "$GITHUB_WORKSPACE"/scripts/create_status.py
 sudo mkdir -p /tmp/php/usr/sbin /tmp/php/var/lib/dpkg/
+sudo LC_ALL=C.UTF-8 python3 "$GITHUB_WORKSPACE"/scripts/create_status.py || exit 1
 sudo cp /var/lib/dpkg/status-diff /tmp/php/var/lib/dpkg/
 sudo cp "$GITHUB_WORKSPACE"/scripts/merge_status.py /tmp/php/usr/sbin/merge_status
 cat /tmp/php/var/lib/dpkg/status-diff
@@ -265,7 +276,7 @@ if [ -s /etc/apt/setup-php-sury-mirrors.txt ]; then
   done
 fi
 sudo rm -rf /tmp/php/var/lib/dpkg/alternatives/* /tmp/php/var/lib/dpkg/status-old /tmp/php/var/lib/dpkg/status-orig
-sudo rm -f /tmp/php/var/lib/dpkg/diversions /tmp/php/var/lib/dpkg/diversions-old
+sudo rm -f /tmp/php/var/lib/dpkg/{diversions,statoverride}{,-old}
 optimize_package
 # shellcheck disable=SC1091
 . /etc/os-release
@@ -277,14 +288,30 @@ if [[ "$SEMVER" != "$PHP_VERSION".* || ! "$SEMVER" =~ ^[0-9]+\.[0-9]+\.[0-9]+([[
 fi
 arch="$(arch)"
 [[ "$arch" = "aarch64" || "$arch" = "arm64" ]] && ARCH_SUFFIX='_arm64' || ARCH_SUFFIX=''
-build_path=/tmp/php_"$PHP_VERSION-$TS$PHP_PKG_SUFFIX"+ubuntu"$VERSION_ID$ARCH_SUFFIX".tar.zst
-semver_build_path=/tmp/php_"$SEMVER-$TS$PHP_PKG_SUFFIX"+ubuntu"$VERSION_ID$ARCH_SUFFIX".tar.zst
-(
+archive_php() (
+  set -o pipefail
+  local suffix="$1" name alias
+  name="$GITHUB_WORKSPACE/builds/php_$PHP_VERSION-$TS$PHP_PKG_SUFFIX+ubuntu$VERSION_ID$suffix.tar.zst"
+  alias="$GITHUB_WORKSPACE/builds/php_$SEMVER-$TS$PHP_PKG_SUFFIX+ubuntu$VERSION_ID$suffix.tar.zst"
   cd /tmp/php || exit 1
-  sudo tar cf - ./* | zstd -22 -T0 --ultra > "$build_path"
-  ln "$build_path" "$semver_build_path" || cp "$build_path" "$semver_build_path"
+  sudo tar cf - ./* | zstd -22 -T0 --ultra > "$name" || exit 1
+  ln "$name" "$alias" || cp "$name" "$alias"
 )
-cd "$GITHUB_WORKSPACE" || exit 1
-mkdir builds
-sudo mv "$build_path" "$semver_build_path" ./builds
-ls -laR ./builds
+
+mkdir -p "$GITHUB_WORKSPACE/builds"
+archive_php "$ARCH_SUFFIX" || exit 1
+if [ -s /tmp/minimal ]; then
+  # Write the extra files and package records directly into the second archive.
+  for package in "${minimal_packages[@]}"; do
+    copy_package_files "$package"
+    info=/tmp/php/var/lib/dpkg/info
+    if [[ ! -s $info/$package.list && ! -s $info/$package:arm64.list ]]; then
+      echo "Missing package file list for $package" >&2
+      exit 1
+    fi
+    dpkg-query -s "$package" >> /tmp/php/var/lib/dpkg/status-diff || exit 1
+    echo >> /tmp/php/var/lib/dpkg/status-diff
+  done
+  archive_php "$ARCH_SUFFIX-minimal" || exit 1
+fi
+ls -laR "$GITHUB_WORKSPACE/builds"

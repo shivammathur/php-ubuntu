@@ -47,7 +47,6 @@ libhogweed6
 libicu70
 libidn2-0
 libilmbase25
-libjansson4
 libjbig0
 libjpeg-turbo8
 libk5crypto3
@@ -72,7 +71,6 @@ libnghttp2-14
 libnorm1
 libnuma1
 libodbc2
-libodbcinst2
 libonig5
 libopenexr25
 libopenjp2-7
@@ -102,7 +100,6 @@ libstdc++6
 libsybdb5
 libsystemd0
 libtasn1-6
-libtdb1
 libthai0
 libtidy5deb1
 libtiff5
