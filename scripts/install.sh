@@ -13,8 +13,9 @@ get() (
 
   for link in "$@"; do
     if [ -n "$extract_dir" ]; then
-      # Read 128 KiB records and keep the runner's status live during the merge.
-      curl -fsSL "$link" | sudo tar -I zstd -b 256 -xf - -C "$extract_dir" --exclude=var/lib/dpkg/status && exit 0
+      # Keep the runner's live status and its user/group-specific permission overrides.
+      curl -fsSL "$link" | sudo tar -I zstd -b 256 -xf - -C "$extract_dir" \
+        --exclude=var/lib/dpkg/status --exclude='var/lib/dpkg/statoverride*' && exit 0
     else
       curl -fsSL "$link" -o "$file_path" && exit 0
     fi
@@ -111,5 +112,14 @@ install || exit 1
 ) &
 merge_status || { wait; exit 1; }
 fix_list
+# CI inspects the unmodified package state to trigger rebuilds.
+if [[ ${PHP_UBUNTU_SKIP_REPAIR:-false} != true ]] && ! sudo apt-get check \
+  -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts=- \
+  -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= >/dev/null 2>&1; then
+  wait
+  repair=(sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --fix-broken --no-remove)
+  "${repair[@]}" >/dev/null 2>&1 || (sudo apt-get update -qq >/dev/null 2>&1; "${repair[@]}" >/dev/null) || exit 1
+  sudo service "php$version-fpm" status >/dev/null 2>&1 || sudo service "php$version-fpm" restart >/dev/null || exit 1
+fi
 wait
 fix_redis_linking
