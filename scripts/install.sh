@@ -22,6 +22,36 @@ get() (
   exit 1
 )
 
+install_missing_prerequisites() {
+  # Some ARM64 images omit libraries that the PHP caches expect on the host.
+  # Let APT select compatible versions before taking the dpkg snapshot.
+  local package status
+  local -a packages=(libavahi-client3 libpangocairo-1.0-0) missing=()
+  local -A installed=()
+  if [[ $VERSION_ID == 22.04 ]]; then
+    packages+=(libaspell15 libenchant-2-2 libfbclient2 libodbc2 libqdbm14 librabbitmq4
+              libsnmp40 libsybdb5 libtidy5deb1 libzip4 libzmq5)
+    # Jammy Sury caches bundle libmemcached and need IMAP, Snappy and shtool.
+    if [[ $builds == release && $ts == nts && $version =~ ^(5\.6|7\.[0-4]|8\.[01])(\.|$) ]]; then
+      packages+=(libc-client2007e libsnappy1v5 shtool)
+    else
+      packages+=(libmemcached11)
+    fi
+  fi
+
+  while read -r package status; do
+    [[ $status == installed ]] && installed[$package]=1
+  done < <(dpkg-query -W -f='${Package} ${db:Status-Status}\n' "${packages[@]}" 2>/dev/null)
+  for package in "${packages[@]}"; do
+    [[ ${installed[$package]:-} ]] || missing+=("$package")
+  done
+  ((${#missing[@]})) || return 0
+
+  local -a apt=(sudo env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=2 -o DPkg::Lock::Timeout=30)
+  local -a args=(install -y --no-install-recommends --no-remove "${missing[@]}")
+  "${apt[@]}" "${args[@]}" || { "${apt[@]}" update -qq && "${apt[@]}" "${args[@]}"; }
+}
+
 install() {
   # Cache workflows remove the URL list to use the local archive in /tmp.
   local links=("file:///tmp/$tar_file")
@@ -106,6 +136,9 @@ ts=${3:-nts}
 arch="$(arch)"
 [[ "$arch" = "aarch64" || "$arch" = "arm64" ]] && ARCH_SUFFIX='_arm64' || ARCH_SUFFIX=''
 tar_file=php_"$version-$ts$PHP_PKG_SUFFIX"+ubuntu"$VERSION_ID$ARCH_SUFFIX".tar.zst
+if [[ -n $ARCH_SUFFIX ]]; then
+  install_missing_prerequisites || exit 1
+fi
 install || exit 1
 # Set up FPM while merging the package database and checking dependencies.
 (
